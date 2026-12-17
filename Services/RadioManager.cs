@@ -93,83 +93,130 @@ namespace ControlCenter.Services
             return ex.Message;
         }
 
+        // One manager is kept for the life of the process. On Windows 8.1 each new manager starts a fresh surrogate
+        // process that discovers its radios asynchronously, so a manager queried right after creation can miss radios
+        // (Bluetooth especially). Releasing it after every call let the surrogate exit and repeat that race on every poll.
+        private static readonly object sync = new object();
+        private static IUIRadioManager shared;
+        private static DateTime sharedCreatedUtc;
+
+        /// <summary>How long a new manager may still be discovering radios: an empty answer in this window is not final.</summary>
+        private static readonly TimeSpan WarmUp = TimeSpan.FromSeconds(3);
+
+        /// <summary>True while the shared manager is new enough that it may not have found every radio yet.</summary>
+        public static bool IsWarmingUp
+        {
+            get { lock (sync) return shared == null || DateTime.UtcNow - sharedCreatedUtc < WarmUp; }
+        }
+
+        /// <summary>Runs an action on the shared manager, recreating it once if its server process has gone away.</summary>
+        private static T Use<T>(Func<IUIRadioManager, T> action)
+        {
+            lock (sync)
+            {
+                for (int attempt = 0; ; attempt++)
+                {
+                    if (shared == null)
+                    {
+                        shared = Create();
+                        sharedCreatedUtc = DateTime.UtcNow;
+                    }
+                    try { return action(shared); }
+                    catch (COMException ex) when (attempt == 0 && IsDisconnected(ex.HResult))
+                    {
+                        Discard();
+                    }
+                    catch (InvalidComObjectException) when (attempt == 0)
+                    {
+                        Discard();
+                    }
+                }
+            }
+        }
+
+        private static void Discard()
+        {
+            try { Marshal.ReleaseComObject(shared); } catch (Exception) { }
+            shared = null;
+        }
+
+        private static bool IsDisconnected(int hr)
+        {
+            return hr == unchecked((int)0x800706BA)    // RPC_S_SERVER_UNAVAILABLE
+                || hr == unchecked((int)0x800706BE)    // RPC_S_CALL_FAILED
+                || hr == unchecked((int)0x80010108)    // RPC_E_DISCONNECTED
+                || hr == unchecked((int)0x80010114);   // RPC_E_SERVER_DIED_DNE
+        }
+
         /// <summary>Lists every radio. Throws if Radio Management is unavailable (check the exception message).</summary>
         public static List<RadioInfo> GetRadios()
         {
-            var result = new List<RadioInfo>();
-            IUIRadioManager manager = Create();
-            IUIRadioInstanceCollection collection;
-            Check(manager.GetUIRadioInstances(out collection));
-            try
+            return Use(manager =>
             {
-                uint count;
-                Check(collection.GetCount(out count));
-                for (uint i = 0; i < count; i++)
+                var result = new List<RadioInfo>();
+                IUIRadioInstanceCollection collection;
+                Check(manager.GetUIRadioInstances(out collection));
+                try
                 {
-                    IUIRadioInstance instance;
-                    if (collection.GetAt(i, out instance) != 0 || instance == null) continue;
-                    try { result.Add(Describe(instance)); }
-                    finally { Marshal.ReleaseComObject(instance); }
+                    uint count;
+                    Check(collection.GetCount(out count));
+                    for (uint i = 0; i < count; i++)
+                    {
+                        IUIRadioInstance instance;
+                        if (collection.GetAt(i, out instance) != 0 || instance == null) continue;
+                        try { result.Add(Describe(instance)); }
+                        finally { Marshal.ReleaseComObject(instance); }
+                    }
                 }
-            }
-            finally
-            {
-                Marshal.ReleaseComObject(collection);
-                Marshal.ReleaseComObject(manager);
-            }
-            return result;
+                finally { Marshal.ReleaseComObject(collection); }
+                return result;
+            });
         }
 
         /// <summary>Switches the given radio (matched by manager and instance signature). Returns false if Windows refused.</summary>
         public static bool SetRadio(RadioInfo radio, bool on)
         {
-            IUIRadioManager manager = Create();
-            IUIRadioInstanceCollection collection;
-            Check(manager.GetUIRadioInstances(out collection));
-            try
+            return Use(manager =>
             {
-                uint count;
-                Check(collection.GetCount(out count));
-                for (uint i = 0; i < count; i++)
+                IUIRadioInstanceCollection collection;
+                Check(manager.GetUIRadioInstances(out collection));
+                try
                 {
-                    IUIRadioInstance instance;
-                    if (collection.GetAt(i, out instance) != 0 || instance == null) continue;
-                    try
+                    uint count;
+                    Check(collection.GetCount(out count));
+                    for (uint i = 0; i < count; i++)
                     {
-                        RadioInfo candidate = Describe(instance);
-                        if (candidate.ManagerSignature != radio.ManagerSignature || candidate.InstanceSignature != radio.InstanceSignature) continue;
-                        return instance.SetRadioState(on ? StateOn : StateOff) == 0;
+                        IUIRadioInstance instance;
+                        if (collection.GetAt(i, out instance) != 0 || instance == null) continue;
+                        try
+                        {
+                            RadioInfo candidate = Describe(instance);
+                            if (candidate.ManagerSignature != radio.ManagerSignature || candidate.InstanceSignature != radio.InstanceSignature) continue;
+                            return instance.SetRadioState(on ? StateOn : StateOff) == 0;
+                        }
+                        finally { Marshal.ReleaseComObject(instance); }
                     }
-                    finally { Marshal.ReleaseComObject(instance); }
+                    return false;
                 }
-                return false;
-            }
-            finally
-            {
-                Marshal.ReleaseComObject(collection);
-                Marshal.ReleaseComObject(manager);
-            }
+                finally { Marshal.ReleaseComObject(collection); }
+            });
         }
 
         /// <summary>Airplane mode on (all radios off) or off. Null if Radio Management is unavailable.</summary>
         public static bool? GetAirplaneMode()
         {
-            IUIRadioManager manager = Create();
-            try
+            return Use<bool?>(manager =>
             {
                 int enabled, u1, u2;
                 if (manager.GetSystemRadioState(out enabled, out u1, out u2) != 0) return null;
                 return enabled == 0;   // the system state is "radios enabled"
-            }
-            finally { Marshal.ReleaseComObject(manager); }
+            });
         }
 
         /// <summary>Turns airplane mode on or off for every radio. False if Windows refused.</summary>
         public static bool SetAirplaneMode(bool airplane)
         {
-            IUIRadioManager manager = Create();
-            try { return manager.SetSystemRadioState(airplane ? 0 : 1) == 0; }
-            finally { Marshal.ReleaseComObject(manager); }
+            return Use(manager => manager.SetSystemRadioState(airplane ? 0 : 1) == 0);
         }
 
         private static RadioInfo Describe(IUIRadioInstance instance)

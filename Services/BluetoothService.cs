@@ -40,6 +40,19 @@ namespace ControlCenter.Services
 
         private static RadioInfo Find()
         {
+            // A Radio Management instance that was just started (Windows 8.1) may not have found the Bluetooth radio
+            // yet, so keep asking for a moment before concluding there is no adapter.
+            while (true)
+            {
+                bool warmingUp = RadioManager.IsWarmingUp;   // read before the query: the query may create the manager
+                RadioInfo radio = FindOnce();
+                if (radio != null || !warmingUp) return radio;
+                System.Threading.Thread.Sleep(250);
+            }
+        }
+
+        private static RadioInfo FindOnce()
+        {
             // The manager signature is not localized ("Bluetooth_<id>"); the friendly name is the fallback.
             return RadioManager.GetRadios().FirstOrDefault(r =>
                 (r.ManagerSignature ?? string.Empty).StartsWith("Bluetooth", StringComparison.OrdinalIgnoreCase) ||
