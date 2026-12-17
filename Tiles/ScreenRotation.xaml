@@ -1,0 +1,32 @@
+<tiles:TileBase x:Class="ControlCenter.Tiles.ScreenRotation"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:tiles="clr-namespace:ControlCenter.Tiles"
+             mc:Ignorable="d">
+    <!-- Row 0: icon button (always top-left) + status. Row 1: the tile's primary control. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="44" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Button x:Name="iconButton" Style="{StaticResource TileIconButton}" ToolTip="Open display settings">
+            <Image x:Name="icon" Source="pack://application:,,,/Assets/Icons/rotation.png" Width="32" Height="32" RenderTransformOrigin="0.5,0.5">
+                <Image.RenderTransform>
+                    <RotateTransform x:Name="iconRotation" Angle="0" />
+                </Image.RenderTransform>
+            </Image>
+        </Button>
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <CheckBox x:Name="autoCheck" Content="Auto rotate" Margin="2,0,0,0" />
+        </StackPanel>
+        <Button x:Name="rotateButton" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" Content="Rotate" VerticalAlignment="Bottom" />
+    </Grid>
+</tiles:TileBase>
