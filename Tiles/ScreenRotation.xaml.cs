@@ -1,45 +1,92 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using ControlCenter.Services;
 
 namespace ControlCenter.Tiles
 {
     /// <summary>
-    /// Auto-rotate checkbox + rotate button. MOCK-UP: only the icon turns. Wire SetOrientation to
-    /// ChangeDisplaySettingsEx and SetAutoRotate to the rotation-lock setting when this tile goes live.
+    /// Auto-rotate checkbox (only on devices with an orientation sensor) + rotate button.
+    /// Without a sensor the current orientation is shown instead of the checkbox.
     /// </summary>
     public partial class ScreenRotation : TileBase
     {
-        private int orientation;   // 0, 90, 180, 270 degrees (mock device state)
+        private readonly DispatcherTimer poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        private readonly bool hasAuto;
+        private bool busy;
 
         public ScreenRotation()
         {
             InitializeComponent();
             Title = "Screen Rotation";
 
+            hasAuto = DisplayService.HasAutoRotation();
+            autoCheck.Visibility = hasAuto ? Visibility.Visible : Visibility.Collapsed;
+            orientationText.Visibility = hasAuto ? Visibility.Collapsed : Visibility.Visible;
+            rotateButton.IsEnabled = !hasAuto;
+
             iconButton.Click += delegate { ControlPanel.Open(ControlPanel.Display); };
-            autoCheck.Click += delegate { SetAutoRotate(autoCheck.IsChecked == true); };
-            rotateButton.Click += delegate { SetOrientation((orientation + 90) % 360); };
-            autoCheck.IsChecked = true;
-            SetAutoRotate(true);
+            autoCheck.Click += AutoCheck_Click;
+            rotateButton.Click += RotateButton_Click;
+            poll.Tick += delegate { Refresh(); };
         }
 
-        private void SetAutoRotate(bool on)
+        protected override void OnTileShown() { Refresh(); poll.Start(); }
+        protected override void OnTileHidden() { poll.Stop(); }
+
+        private void Refresh()
         {
-            // Like Windows, a locked orientation is the only time manual rotation makes sense.
+            if (busy) return;
+
+            if (hasAuto)
+            {
+                bool auto = DisplayService.GetAutoRotation();
+                autoCheck.IsChecked = auto;
+                // Like Windows, a locked orientation is the only time manual rotation makes sense.
+                rotateButton.IsEnabled = !auto;
+            }
+            UpdateOrientationText(DisplayService.GetOrientation());
+        }
+
+        private void UpdateOrientationText(int orientation)
+        {
+            switch (orientation)
+            {
+                case 0: orientationText.Text = "Primary Landscape"; break;
+                case 1: orientationText.Text = "Primary Portrait"; break;
+                case 2: orientationText.Text = "Secondary Landscape"; break;
+                case 3: orientationText.Text = "Secondary Portrait"; break;
+                default: orientationText.Text = "Unknown orientation"; break;
+            }
+        }
+
+        private void AutoCheck_Click(object sender, RoutedEventArgs e)
+        {
+            bool on = autoCheck.IsChecked == true;
             rotateButton.IsEnabled = !on;
+            if (!DisplayService.SetAutoRotationEnabled(on))
+            {
+                // Couldn't change it: show the real state again.
+                autoCheck.IsChecked = DisplayService.GetAutoRotation();
+                rotateButton.IsEnabled = autoCheck.IsChecked != true;
+            }
         }
 
-        private void SetOrientation(int degrees)
+        private void RotateButton_Click(object sender, RoutedEventArgs e)
         {
-            int previous = orientation;
-            orientation = degrees;
+            int current = DisplayService.GetOrientation();
+            if (current < 0) return;
 
-            double from = previous;
-            double to = degrees == 0 && previous == 270 ? 360 : degrees;   // keep turning forward
-            var anim = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(220));
-            iconRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, anim);
+            busy = true;
+            rotateButton.IsEnabled = false;
+            Task.Factory.StartNew(() => DisplayService.SetOrientation((current + 1) % 4))
+                .ContinueWith(t =>
+                {
+                    busy = false;
+                    rotateButton.IsEnabled = !hasAuto || autoCheck.IsChecked != true;
+                    Refresh();
+                }, TaskScheduler.FromCurrentSynchronizationContext());
         }
     }
 }
