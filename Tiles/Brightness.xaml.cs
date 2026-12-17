@@ -51,7 +51,10 @@ namespace ControlCenter.Tiles
                     if (hasLevel) slider.Value = t.Result.Level;
                     slider.ToolTip = hasLevel ? null : "Brightness can't be controlled on this display.";
 
-                    autoCheck.IsEnabled = t.Result.Auto.HasValue;
+                    bool hasAuto = t.Result.Auto.HasValue;
+                    autoCheck.Visibility = hasAuto ? Visibility.Visible : Visibility.Collapsed;
+                    labelText.Visibility = hasAuto ? Visibility.Collapsed : Visibility.Visible;
+                    autoCheck.IsEnabled = hasAuto;
                     autoCheck.IsChecked = t.Result.Auto ?? false;
                     updating = false;
                 }, TaskScheduler.FromCurrentSynchronizationContext());

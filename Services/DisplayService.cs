@@ -49,6 +49,9 @@ namespace ControlCenter.Services
         /// <summary>Adaptive brightness on/off for the active power plan; null if the setting does not exist.</summary>
         public static bool? GetAutoBrightness()
         {
+            // The power setting exists on every laptop, so it only counts if an ambient light sensor is present.
+            if (!HasAmbientLightSensor()) return null;
+
             string output = PowerService.RunPowercfg("/query SCHEME_CURRENT SUB_VIDEO ADAPTBRIGHT");
             if (output == null) return null;
 
@@ -56,6 +59,25 @@ namespace ControlCenter.Services
             var values = HexValue.Matches(output).Cast<Match>().Select(m => Convert.ToInt32(m.Value, 16)).ToList();
             if (values.Count < 2) return null;
             return values[values.Count - 2] != 0 || values[values.Count - 1] != 0;
+        }
+
+        private static bool? sensorPresent;
+
+        /// <summary>
+        /// Ambient light sensor present, via WinRT LightSensor (what PC Settings uses). The Win32 Sensor API
+        /// does not list every WinRT-visible sensor, so it is not used. Loaded by reflection: no SDK reference needed.
+        /// </summary>
+        private static bool HasAmbientLightSensor()
+        {
+            if (sensorPresent.HasValue) return sensorPresent.Value;
+            try
+            {
+                Type t = Type.GetType("Windows.Devices.Sensors.LightSensor, Windows, ContentType=WindowsRuntime");
+                if (t == null) { sensorPresent = false; return false; }   // not Windows 8+
+                sensorPresent = t.GetMethod("GetDefault", Type.EmptyTypes).Invoke(null, null) != null;
+                return sensorPresent.Value;
+            }
+            catch (Exception) { return false; }   // transient failure: retry on the next refresh
         }
 
         public static void SetAutoBrightness(bool on)
