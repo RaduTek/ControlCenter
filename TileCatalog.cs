@@ -30,7 +30,8 @@ namespace ControlCenter
             new TileInfo("volume",     "Volume",          () => new Volume()),
             new TileInfo("power",      "Power",           () => new Power()),
             new TileInfo("rotation",   "Screen Rotation", () => new ScreenRotation()),
-            new TileInfo("wireless",   "Wireless",        () => new Wireless()),
+            new TileInfo("airplane",   "Airplane Mode",   () => new AirplaneMode()),
+            new TileInfo("wireless",   "Wi-Fi",           () => new Wireless()),
             new TileInfo("bluetooth",  "Bluetooth",       () => new Bluetooth()),
         };
 

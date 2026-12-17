@@ -1,45 +1,82 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ControlCenter.Services;
 
 namespace ControlCenter.Tiles
 {
-    /// <summary>
-    /// Wireless on/off toggle. MOCK-UP: the state lives only in this control. Replace SetRadio/GetRadio
-    /// with the real radio API (e.g. Windows.Devices.Radios) when wiring this tile up.
-    /// </summary>
+    /// <summary>Wi-Fi on/off toggle, showing the connected network and its signal strength.</summary>
     public partial class Wireless : TileBase
     {
-        private bool radioOn = true;   // mock device state
+        private readonly DispatcherTimer poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        private bool busy;
+        private int shownBars = -1;
 
         public Wireless()
         {
             InitializeComponent();
-            Title = "Wireless";
+            Title = "Wi-Fi";
             iconButton.Click += delegate { ControlPanel.Open(ControlPanel.Network); };
             toggle.Click += Toggle_Click;
-            ShowState();
+            poll.Tick += delegate { Refresh(); };
         }
 
-        protected override void OnTileShown() { radioOn = GetRadio(); ShowState(); }
+        protected override void OnTileShown() { Refresh(); poll.Start(); }
+        protected override void OnTileHidden() { poll.Stop(); }
 
-        private bool GetRadio() { return radioOn; }
-        private void SetRadio(bool on) { radioOn = on; }
+        private void Refresh()
+        {
+            if (busy) return;
+            ShowState(WifiService.GetStatus());
+        }
 
         private void Toggle_Click(object sender, RoutedEventArgs e)
         {
-            SetRadio(toggle.IsChecked == true);
-            ShowState();
+            bool on = toggle.IsChecked == true;
+            busy = true;
+            ShowTexts(null, on ? "Turning on..." : "Turning off...");
+
+            Task.Factory.StartNew(() => WifiService.SetRadio(on))
+                .ContinueWith(t =>
+                {
+                    busy = false;
+                    Refresh();
+                }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
-        private void ShowState()
+        private void ShowState(WifiStatus s)
         {
-            toggle.IsChecked = radioOn;
-            status.Text = radioOn ? "Radio is on" : "Radio is off";
-            // MOCK-UP: no real signal strength yet; full bars when on, none when off.
-            int bars = radioOn ? 5 : 0;
-            icon.Source = new BitmapImage(new Uri("pack://application:,,,/Assets/Icons/wireless_" + bars + ".png"));
+            toggle.IsEnabled = s.Present && !s.HardwareOff;
+            toggle.IsChecked = s.RadioOn;
+
+            // Primary row: only the network name. Secondary row: connection state and every other message.
+            int bars = 0;
+            status.ToolTip = null;
+            if (!s.Present) ShowTexts(null, "No Wi-Fi adapter");
+            else if (s.HardwareOff) ShowTexts(null, "Turned off by hardware switch");
+            else if (!s.RadioOn) ShowTexts(null, "Wi-Fi is off");
+            else if (s.Ssid == null) ShowTexts(null, "Not connected");
+            else
+            {
+                ShowTexts(s.Ssid, "Connected");
+                status.ToolTip = "Signal strength: " + s.Quality + "%";
+                bars = Math.Max(1, Math.Min(5, (s.Quality + 19) / 20));
+            }
+
+            if (bars != shownBars)
+            {
+                shownBars = bars;
+                icon.Source = new BitmapImage(new Uri("pack://application:,,,/Assets/Icons/wireless_" + bars + ".png"));
+            }
+        }
+
+        private void ShowTexts(string primary, string secondary)
+        {
+            status.Text = primary ?? string.Empty;
+            status.Visibility = string.IsNullOrEmpty(primary) ? Visibility.Collapsed : Visibility.Visible;
+            detail.Text = secondary ?? string.Empty;
         }
     }
 }

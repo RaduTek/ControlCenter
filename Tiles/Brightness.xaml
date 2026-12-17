@@ -23,7 +23,7 @@
 
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <CheckBox x:Name="autoCheck" Content="Auto" Margin="2,0,0,0" Visibility="Collapsed" />
-            <TextBlock x:Name="labelText" Text="Display Brightness" Foreground="#FF6D6D6D" TextWrapping="Wrap" Visibility="Visible" />
+            <TextBlock x:Name="labelText" Text="Display Brightness" Foreground="#FF6D6D6D" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Visibility="Visible" />
         </StackPanel>
         <Slider x:Name="slider" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0" VerticalAlignment="Bottom"
                 Minimum="0" Maximum="100" IsMoveToPointEnabled="True" />

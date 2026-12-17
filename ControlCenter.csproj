@@ -26,7 +26,7 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <LangVersion>7.3</LangVersion>
     <ErrorReport>prompt</ErrorReport>
-    <Prefer32Bit>true</Prefer32Bit>
+    <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|AnyCPU'">
     <OutputPath>bin\Release\</OutputPath>
@@ -36,7 +36,7 @@
     <PlatformTarget>AnyCPU</PlatformTarget>
     <LangVersion>7.3</LangVersion>
     <ErrorReport>prompt</ErrorReport>
-    <Prefer32Bit>true</Prefer32Bit>
+    <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />
@@ -88,6 +88,13 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Compile Include="Tiles\AirplaneMode.xaml.cs">
+      <DependentUpon>AirplaneMode.xaml</DependentUpon>
+    </Compile>
+    <Page Include="Tiles\AirplaneMode.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
     <Compile Include="Tiles\Bluetooth.xaml.cs">
       <DependentUpon>Bluetooth.xaml</DependentUpon>
     </Compile>
@@ -108,6 +115,9 @@
     <Compile Include="Services\AudioEndpoint.cs" />
     <Compile Include="Services\DisplayService.cs" />
     <Compile Include="Services\PowerService.cs" />
+    <Compile Include="Services\WifiService.cs" />
+    <Compile Include="Services\RadioManager.cs" />
+    <Compile Include="Services\BluetoothService.cs" />
     <Compile Include="TileCatalog.cs" />
     <Page Include="Theme.xaml">
       <SubType>Designer</SubType>

@@ -22,7 +22,8 @@
         </Button>
 
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock x:Name="status" Foreground="#FF6D6D6D" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="status" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="detail" Foreground="#FF6D6D6D" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <ToggleButton x:Name="toggle" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0"
                       Style="{StaticResource OnOffToggle}" HorizontalAlignment="Center" VerticalAlignment="Bottom" />
