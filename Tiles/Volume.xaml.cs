@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ControlCenter.Services;
 
@@ -11,6 +12,11 @@ namespace ControlCenter.Tiles
         private readonly DispatcherTimer poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
         private readonly DispatcherTimer ding = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         private bool updating;
+
+        private static readonly BitmapImage VolumeIcon = new BitmapImage(new Uri("pack://application:,,,/Assets/Icons/volume.png"));
+        private static readonly BitmapImage MuteIcon = new BitmapImage(new Uri("pack://application:,,,/Assets/Icons/VolumeMute.png"));
+
+        private void UpdateIcon() { icon.Source = muteCheck.IsChecked == true ? MuteIcon : VolumeIcon; }
 
         public Volume()
         {
@@ -42,6 +48,7 @@ namespace ControlCenter.Tiles
                 slider.Value = Math.Round(volume * 100);
                 muteCheck.IsChecked = muted;
             }
+            UpdateIcon();
             updating = false;
         }
 
@@ -60,12 +67,14 @@ namespace ControlCenter.Tiles
             {
                 AudioEndpoint.SetMute(false);
                 muteCheck.IsChecked = false;
+                UpdateIcon();
             }
         }
 
         private void MuteCheck_Click(object sender, RoutedEventArgs e)
         {
             AudioEndpoint.SetMute(muteCheck.IsChecked == true);
+            UpdateIcon();
         }
     }
 }
